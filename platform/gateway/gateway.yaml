@@ -1,0 +1,40 @@
+# ~ an internet-facing NLB + listeners. App Routing's managed Istio creates
+# the proxy Deployment and a LoadBalancer Service for it; the Service takes
+# the Terraform-managed public IP through spec.infrastructure.annotations
+# (patched in by Argo CD, AD-37).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: shop
+  namespace: gateway
+  annotations:
+    # cert-manager creates the Certificate for the HTTPS listener's hostname
+    # and stores it in the secret the listener references.
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  gatewayClassName: approuting-istio
+  listeners:
+    # Only the ACME challenge and the redirect to HTTPS live here.
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: shop.example.invalid # patched: the cloudapp FQDN
+      allowedRoutes:
+        namespaces:
+          from: Same
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: shop.example.invalid # patched: the cloudapp FQDN
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: shop-tls
+      # Application routes come only from the shop namespace.
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: shop

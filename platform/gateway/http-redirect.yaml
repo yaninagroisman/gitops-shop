@@ -1,0 +1,18 @@
+# Everything on port 80 goes to HTTPS. The ACME challenge route that
+# cert-manager adds matches an exact path, which takes precedence over this
+# catch-all prefix, so certificate renewals keep working.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: http-to-https
+  namespace: gateway
+spec:
+  parentRefs:
+    - name: shop
+      sectionName: http
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301

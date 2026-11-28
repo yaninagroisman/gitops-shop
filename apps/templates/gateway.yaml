@@ -1,0 +1,36 @@
+{{- with .Values.components.gateway }}
+{{- if .enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+{{ include "apps.metadata" (dict "name" "gateway") }}
+spec:
+  project: default
+  source:
+    repoURL: {{ $.Values.repoURL }}
+    targetRevision: {{ $.Values.targetRevision }}
+    path: {{ .path }}
+    kustomize:
+      # Environment-specific values from Terraform (AD-45).
+      patches:
+        - target:
+            group: gateway.networking.k8s.io
+            kind: Gateway
+            name: shop
+          patch: |-
+            - op: replace
+              path: /spec/listeners/0/hostname
+              value: {{ required "gateway.fqdn comes from Terraform" $.Values.gateway.fqdn | quote }}
+            - op: replace
+              path: /spec/listeners/1/hostname
+              value: {{ $.Values.gateway.fqdn | quote }}
+            - op: add
+              path: /spec/infrastructure
+              value:
+                annotations:
+                  {{- toYaml $.Values.gateway.annotations | nindent 18 }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ .namespace }}
+  {{- include "apps.syncPolicy" $ | nindent 2 }}
+{{- end }}
+{{- end }}
