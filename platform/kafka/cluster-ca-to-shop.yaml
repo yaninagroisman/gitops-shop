@@ -1,0 +1,42 @@
+# Clients verify the broker certificate against Strimzi's cluster CA, whose
+# public certificate Strimzi writes only to the kafka namespace. Kyverno
+# keeps a copy (same name) in the shop namespace and re-syncs it when the
+# CA is renewed. Only public data: the CA key is a different secret.
+# Kyverno 1.20 executes only the CEL policy types (policies.kyverno.io).
+apiVersion: policies.kyverno.io/v1
+kind: GeneratingPolicy
+metadata:
+  name: copy-kafka-cluster-ca
+spec:
+  evaluation:
+    generateExisting:
+      enabled: true # shop may exist before the policy
+    synchronize:
+      enabled: true # source changes are copied, copies are restored
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [namespaces]
+  matchConditions:
+    - name: only-shop
+      expression: object.metadata.name == 'shop'
+  variables:
+    - name: source
+      expression: resource.Get("v1", "secrets", "kafka", "shop-kafka-cluster-ca-cert")
+  generate:
+    - expression: generator.Apply("shop", [variables.source])
+---
+# Kyverno needs explicit rights on the kinds it reads and generates.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kyverno-generate-secrets
+  labels:
+    rbac.kyverno.io/aggregate-to-admission-controller: "true"
+    rbac.kyverno.io/aggregate-to-background-controller: "true"
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, list, watch, create, update, patch, delete]

@@ -1,0 +1,29 @@
+# One node with both KRaft roles (AD-42), as in Docker Compose.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: dual-role
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: shop-kafka
+spec:
+  replicas: 1
+  roles:
+    - controller
+    - broker
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: persistent-claim
+        size: 10Gi
+        class: managed-csi # Azure Disk (Standard SSD), platform-managed encryption
+        kraftMetadata: shared
+        # Ephemeral environment (AD-31): the disk goes with the cluster.
+        deleteClaim: true
+  resources:
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { memory: 1536Mi }
+  jvmOptions:
+    -Xms: 512m
+    -Xmx: 512m

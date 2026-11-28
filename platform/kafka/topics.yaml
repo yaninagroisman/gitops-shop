@@ -1,0 +1,23 @@
+# The topics Docker Compose creates with kafka-init.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: purchases
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: shop-kafka
+spec:
+  partitions: 3 # = the consumer's KEDA maximum of 3 replicas
+  replicas: 1
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: purchases-dlq
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: shop-kafka
+spec:
+  topicName: purchases.dlq # dots are not allowed in resource names
+  partitions: 1
+  replicas: 1

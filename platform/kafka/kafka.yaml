@@ -1,0 +1,62 @@
+# ~ an MSK cluster definition; the Strimzi operator turns it into pods,
+# services, certificates and the topic/user operators.
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: shop-kafka
+  namespace: kafka
+spec:
+  kafka:
+    version: 4.3.2
+    listeners:
+      # The only client listener: TLS + SCRAM-SHA-512 (AD-23).
+      # Bootstrap: shop-kafka-kafka-bootstrap.kafka.svc:9093
+      - name: tls
+        port: 9093
+        type: internal
+        tls: true
+        authentication:
+          type: scram-sha-512
+        # Strimzi generates a NetworkPolicy for the listener: only the
+        # producer (client), the consumer and KEDA may connect (AD-43).
+        networkPolicyPeers:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: shop
+            podSelector:
+              matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values: [client, consumer]
+          # KEDA (AKS add-on) reads the consumer group lag to scale the consumer.
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: kube-system
+            podSelector:
+              matchLabels:
+                app: keda-operator
+    authorization:
+      type: simple # ACLs from the KafkaUser resources
+    config:
+      # One broker (AD-42): every replication factor is 1. The production
+      # design is 3 brokers, replication factor 3, min.insync.replicas 2.
+      default.replication.factor: 1
+      min.insync.replicas: 1
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      # Topics are declared as KafkaTopic resources, never created by clients.
+      auto.create.topics.enable: false
+  entityOperator:
+    # Topic Operator: KafkaTopic resources in the kafka namespace.
+    topicOperator:
+      resources:
+        requests: { cpu: 25m, memory: 256Mi }
+        limits: { memory: 384Mi }
+    # User Operator: KafkaUser resources (and their password secrets) in the
+    # shop namespace, next to the pods that use them.
+    userOperator:
+      watchedNamespace: shop
+      resources:
+        requests: { cpu: 25m, memory: 256Mi }
+        limits: { memory: 384Mi }

@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kafka
+  labels:
+    # Strimzi runs with its "restricted" pod security provider (set on the
+    # operator in apps/templates/strimzi.yaml), so restricted is enforced (AD-18).
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
