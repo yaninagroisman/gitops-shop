@@ -1,0 +1,27 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# The application: client (shop front + Kafka producer), api (purchases
+# API) and consumer (Kafka -> MongoDB), plus their Kafka users and the
+# public route. Workload identity client IDs, the vault and the registry
+# host are patched in by the Argo CD Application (apps/templates/shop.yaml,
+# AD-45).
+namespace: shop
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: shop
+    includeTemplates: true
+resources:
+  - namespace.yaml
+  - kafka-users.yaml
+  - secret-provider-classes.yaml
+  - client.yaml
+  - api.yaml
+  - consumer.yaml
+  - route.yaml
+# CI sets newTag (`kustomize edit set image shop-api=:<tag>`); Argo CD sets
+# the registry host (newName) from Terraform.
+images:
+  - name: shop-api
+    newTag: unset
+  - name: shop-client
+    newTag: unset

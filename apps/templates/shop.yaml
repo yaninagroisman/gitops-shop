@@ -1,0 +1,49 @@
+{{- with .Values.components.shop }}
+{{- if .enabled }}
+{{- $registry := required "registry comes from Terraform" $.Values.registry }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+{{ include "apps.metadata" (dict "name" "shop") }}
+spec:
+  project: default
+  source:
+    repoURL: {{ $.Values.repoURL }}
+    targetRevision: {{ $.Values.targetRevision }}
+    path: {{ .path }}
+    kustomize:
+      # Registry host from Terraform; the tag stays as CI committed it.
+      images:
+        - shop-api={{ $registry }}/shop-api
+        - shop-client={{ $registry }}/shop-client
+      # Environment-specific values from Terraform (AD-45).
+      patches:
+        {{- range $name := list "api" "consumer" }}
+        {{- $clientId := required (printf "workloadIdentities.%s comes from Terraform" $name) (index $.Values.workloadIdentities $name) }}
+        - target:
+            kind: ServiceAccount
+            name: {{ $name }}
+          patch: |-
+            - op: replace
+              path: /metadata/annotations/azure.workload.identity~1client-id
+              value: {{ $clientId | quote }}
+        - target:
+            group: secrets-store.csi.x-k8s.io
+            kind: SecretProviderClass
+            name: {{ $name }}
+          patch: |-
+            - op: replace
+              path: /spec/parameters/clientID
+              value: {{ $clientId | quote }}
+            - op: replace
+              path: /spec/parameters/keyvaultName
+              value: {{ required "keyVault.name comes from Terraform" $.Values.keyVault.name | quote }}
+            - op: replace
+              path: /spec/parameters/tenantId
+              value: {{ required "tenantId comes from Terraform" $.Values.tenantId | quote }}
+        {{- end }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ .namespace }}
+  {{- include "apps.syncPolicy" $ | nindent 2 }}
+{{- end }}
+{{- end }}

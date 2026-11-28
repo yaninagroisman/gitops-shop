@@ -1,0 +1,44 @@
+# One Kafka user per application identity, least privilege (AD-23). The
+# User Operator generates each password into a Secret of the same name in
+# this namespace (AD-36: Terraform never sees it).
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: shop-client
+  labels:
+    strimzi.io/cluster: shop-kafka
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      # Produce purchases (idempotent producer).
+      - resource: { type: topic, name: purchases, patternType: literal }
+        operations: [Write, Describe]
+      - resource: { type: cluster }
+        operations: [IdempotentWrite]
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaUser
+metadata:
+  name: shop-consumer
+  labels:
+    strimzi.io/cluster: shop-kafka
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      # Consume purchases in its consumer group (KEDA reads the lag with
+      # the same user).
+      - resource: { type: topic, name: purchases, patternType: literal }
+        operations: [Read, Describe]
+      - resource: { type: group, name: purchase-consumers, patternType: literal }
+        operations: [Read, Describe]
+      # Copy poison messages to the dead-letter topic (idempotent producer).
+      - resource: { type: topic, name: purchases.dlq, patternType: literal }
+        operations: [Write, Describe]
+      - resource: { type: cluster }
+        operations: [IdempotentWrite]
