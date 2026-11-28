@@ -1,0 +1,17 @@
+# Headless service: stable DNS name mongodb-0.mongodb.shop.svc.cluster.local
+# for the replica set member. Published before the pod is ready so the
+# replica set can be initiated with that name.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: mongodb
+    app.kubernetes.io/component: database
+  ports:
+    - name: mongodb
+      port: 27017
+      targetPort: mongodb

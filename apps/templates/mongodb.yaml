@@ -1,0 +1,42 @@
+{{- with .Values.components.mongodb }}
+{{- if .enabled }}
+{{- $clientId := required "workloadIdentities.mongodb comes from Terraform" (index $.Values.workloadIdentities "mongodb") }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+{{ include "apps.metadata" (dict "name" "mongodb") }}
+spec:
+  project: default
+  source:
+    repoURL: {{ $.Values.repoURL }}
+    targetRevision: {{ $.Values.targetRevision }}
+    path: {{ .path }}
+    kustomize:
+      # Environment-specific values from Terraform (AD-45).
+      patches:
+        - target:
+            kind: ServiceAccount
+            name: mongodb
+          patch: |-
+            - op: replace
+              path: /metadata/annotations/azure.workload.identity~1client-id
+              value: {{ $clientId | quote }}
+        - target:
+            group: secrets-store.csi.x-k8s.io
+            kind: SecretProviderClass
+            name: mongodb
+          patch: |-
+            - op: replace
+              path: /spec/parameters/clientID
+              value: {{ $clientId | quote }}
+            - op: replace
+              path: /spec/parameters/keyvaultName
+              value: {{ required "keyVault.name comes from Terraform" $.Values.keyVault.name | quote }}
+            - op: replace
+              path: /spec/parameters/tenantId
+              value: {{ required "tenantId comes from Terraform" $.Values.tenantId | quote }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ .namespace }}
+  {{- include "apps.syncPolicy" $ | nindent 2 }}
+{{- end }}
+{{- end }}

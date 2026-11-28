@@ -1,0 +1,28 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# MongoDB 8.0 as a plain StatefulSet (AD-22): one member of replica set rs0,
+# no backup (AD-25). Passwords come from Key Vault through the Secrets Store
+# CSI driver with workload identity (AD-36): no Kubernetes Secret holds them.
+# Client ID, vault name and tenant are patched in by the Argo CD
+# Application (apps/templates/mongodb.yaml, AD-45).
+namespace: shop
+labels:
+  - pairs:
+      app.kubernetes.io/name: mongodb
+      app.kubernetes.io/part-of: shop
+    # Pod templates get the labels too, selectors are explicit below: the
+    # replica set init Job must not match the database Service.
+    includeSelectors: false
+    includeTemplates: true
+resources:
+  - service-account.yaml
+  - secret-provider-class.yaml
+  - service.yaml
+  - statefulset.yaml
+  - replica-set-init-job.yaml
+configMapGenerator:
+  - name: mongodb-init
+    files:
+      - init/10-app-user.js
+generatorOptions:
+  disableNameSuffixHash: true # referenced by the hook Job and the StatefulSet
