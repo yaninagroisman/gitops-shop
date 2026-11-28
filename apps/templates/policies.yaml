@@ -1,0 +1,31 @@
+{{- with .Values.components.policies }}
+{{- if .enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+{{ include "apps.metadata" (dict "name" "policies") }}
+spec:
+  project: default
+  source:
+    repoURL: {{ $.Values.repoURL }}
+    targetRevision: {{ $.Values.targetRevision }}
+    path: {{ .path }}
+    kustomize:
+      # Environment-specific values from Terraform (AD-45).
+      patches:
+        - target:
+            group: policies.kyverno.io
+            kind: ImageValidatingPolicy
+            name: verify-shop-images
+          patch: |-
+            - op: replace
+              path: /spec/matchImageReferences/0/glob
+              value: {{ printf "%s/*" (required "registry comes from Terraform" $.Values.registry) | quote }}
+            - op: replace
+              path: /spec/attestors/0/cosign/key/data
+              value: {{ required "cosignPublicKey comes from Terraform" $.Values.cosignPublicKey | toJson }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ .namespace }}
+  {{- include "apps.syncPolicy" $ | nindent 2 }}
+{{- end }}
+{{- end }}

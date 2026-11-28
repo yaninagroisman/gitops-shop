@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Cluster guardrails:
+#  - only Cosign-signed images from our registry run in shop (AD-16, AD-44)
+#  - default-deny networking in shop and kafka with an explicit allow list
+#    (AD-43), enforced by Cilium
+# The registry host and the Cosign public key are patched in by the Argo CD
+# Application (apps/templates/policies.yaml, AD-45).
+resources:
+  - verify-images.yaml
+  - network-shop.yaml
+  - network-kafka.yaml

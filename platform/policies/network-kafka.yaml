@@ -1,0 +1,53 @@
+# Default-deny for Kafka (AD-43). Ingress to the brokers is opened by the
+# NetworkPolicies Strimzi generates (client listener peers in kafka.yaml,
+# plus its own operator and replication traffic); these policies only add
+# the deny baseline and the egress Strimzi's pods need.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: kafka
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-and-internal
+  namespace: kafka
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    # Brokers, controller and entity operator talk to each other.
+    - to:
+        - podSelector: {}
+---
+# The topic and user operators manage KafkaTopic/KafkaUser resources and
+# Secrets through the Kubernetes API. The API server is not a pod, so
+# plain NetworkPolicy cannot name it; Cilium's "kube-apiserver" entity can.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: entity-operator-to-apiserver
+  namespace: kafka
+spec:
+  endpointSelector:
+    matchLabels:
+      strimzi.io/cluster: shop-kafka
+      strimzi.io/kind: Kafka
+      strimzi.io/name: shop-kafka-entity-operator
+  egress:
+    - toEntities:
+        - kube-apiserver

@@ -1,0 +1,49 @@
+# ~ ECR image signing + an admission controller on EKS. Kyverno checks the
+# Cosign signature (key in Key Vault, CI signs) of every image from our
+# registry and pins the image to its digest. Kyverno 1.20 CEL policy type.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-shop-images
+spec:
+  validationActions: [Deny] # Enforce from the first deploy (AD-44)
+  webhookConfiguration:
+    timeoutSeconds: 15
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: shop
+  # Only our images; third-party images (mongo, Strimzi) are not signed
+  # with our key.
+  matchImageReferences:
+    - glob: registry.example.invalid/* # patched: <acr>.azurecr.io/*
+  # Signatures are read from ACR with Kyverno's workload identity (AcrPull,
+  # Terraform).
+  credentials:
+    providers: [azure]
+  attestors:
+    - name: cosign
+      cosign:
+        key:
+          data: patched-by-argocd # patched: public half of the Key Vault key
+        # CI signs without uploading to the public Rekor log (key-based
+        # trust only), so no transparency log entry is expected.
+        ctlog:
+          insecureIgnoreTlog: true
+          insecureIgnoreSCT: true
+  validationConfigurations:
+    required: true
+    mutateDigest: true
+    verifyDigest: true
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.cosign])).all(e, e > 0)
+      message: Image is not signed with the shop Cosign key.
