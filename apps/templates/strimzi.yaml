@@ -1,0 +1,32 @@
+{{- with .Values.components.strimzi }}
+{{- if .enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+{{ include "apps.metadata" (dict "name" "strimzi") }}
+spec:
+  project: default
+  source:
+    repoURL: {{ .repoURL }}
+    chart: {{ .chart }}
+    targetRevision: {{ .version }}
+    helm:
+      valuesObject:
+        # The operator manages Kafka in the kafka namespace; shop is added so
+        # it can grant the User Operator rights there (KafkaUsers live next
+        # to the application).
+        watchNamespaces:
+          - {{ $.Values.components.kafka.namespace }}
+          - {{ $.Values.components.shop.namespace }}
+        # Kafka pods that satisfy Pod Security "restricted" (AD-18).
+        extraEnvs:
+          - name: STRIMZI_POD_SECURITY_PROVIDER_CLASS
+            value: restricted
+        resources:
+          requests: { cpu: 50m, memory: 256Mi }
+          limits: { memory: 384Mi }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ .namespace }}
+  {{- include "apps.syncPolicy" $ | nindent 2 }}
+{{- end }}
+{{- end }}

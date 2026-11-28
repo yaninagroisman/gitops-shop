@@ -1,0 +1,34 @@
+{{- with .Values.components.kyverno }}
+{{- if .enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+{{ include "apps.metadata" (dict "name" "kyverno") }}
+spec:
+  project: default
+  source:
+    repoURL: {{ .repoURL }}
+    chart: {{ .chart }}
+    targetRevision: {{ .version }}
+    helm:
+      valuesObject:
+        admissionController:
+          replicas: 1 # dev: one replica per controller (4 vCPU quota)
+          rbac:
+            serviceAccount:
+              # Workload identity: reads Cosign signatures from ACR (AD-16).
+              annotations:
+                azure.workload.identity/client-id: {{ index $.Values.workloadIdentities "kyverno" | default "" | quote }}
+          podLabels:
+            azure.workload.identity/use: "true"
+        backgroundController:
+          replicas: 1
+        cleanupController:
+          replicas: 1
+        reportsController:
+          replicas: 1
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ .namespace }}
+  {{- include "apps.syncPolicy" $ | nindent 2 }}
+{{- end }}
+{{- end }}

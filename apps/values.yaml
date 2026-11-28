@@ -1,0 +1,66 @@
+# Defaults committed to Git. Per-environment values (marked "from
+# Terraform") are passed by the root Application's helm.valuesObject
+# (GitOps bridge, AD-45) and must not be committed here.
+
+# This repository, for the child Applications that point back into it.
+repoURL: https://github.com/yaninagroisman/gitops-shop
+targetRevision: main
+
+# --- From Terraform (placeholders only) -------------------------------------
+tenantId: ""
+registry: ""             # <acr>.azurecr.io
+keyVault:
+  name: ""
+  secrets:
+    mongodbRoot: ""
+    mongodbApp: ""
+workloadIdentities: {}   # api, consumer, mongodb, kyverno -> client ID
+cosignPublicKey: ""
+gateway:
+  fqdn: ""
+  annotations: {}
+
+# --- Components ---------------------------------------------------------------
+# Upstream charts: version pinned here, upgraded by changing it in a pull
+# request. Our own components are Kustomize folders in this repository.
+# A component is rendered only when enabled: they are switched on one by one
+# as their folders are written.
+components:
+  certManager:
+    enabled: true
+    namespace: cert-manager
+    chart: cert-manager
+    repoURL: https://charts.jetstack.io
+    version: v1.21.3
+  strimzi:
+    enabled: true
+    namespace: strimzi
+    chart: strimzi-kafka-operator
+    repoURL: https://strimzi.io/charts/
+    version: 1.3.1
+  kyverno:
+    enabled: true
+    namespace: kyverno
+    chart: kyverno
+    repoURL: https://kyverno.github.io/kyverno/
+    version: 3.10.0
+  gateway:
+    enabled: true
+    namespace: gateway
+    path: platform/gateway
+  kafka:
+    enabled: true
+    namespace: kafka
+    path: platform/kafka
+  mongodb:
+    enabled: true
+    namespace: shop
+    path: platform/mongodb
+  shop:
+    enabled: true
+    namespace: shop
+    path: shop
+  policies:
+    enabled: true
+    namespace: kyverno
+    path: platform/policies
