@@ -2,8 +2,15 @@
 
 Desired state of the shop's Kubernetes environment on AKS, deployed by
 Argo CD. The infrastructure (AKS, ACR, Key Vault, identities, Argo CD itself)
-is Terraform in the application repository; this repository holds only
-Kubernetes manifests.
+is Terraform in the application repository
+([shop-azure-cicd](https://github.com/yaninagroisman/shop-azure-cicd)); this
+repository holds only Kubernetes manifests.
+
+**Status (2026-11-28):** written and checked statically (kustomize build,
+kubeconform against Kubernetes 1.33 and the CRD schemas, `helm lint`). Not
+yet synced to a running cluster: the first dev cluster had no free CPU for
+the workloads (see the application repository, `docs/DECISIONS.md`,
+"Capacity finding").
 
 ## Layout (AD-41)
 
@@ -34,6 +41,24 @@ installed yet, so the first sync converges on its own within a few minutes.
 
 Kyverno 1.20 runs only the CEL policy types (`policies.kyverno.io`); the
 legacy `ClusterPolicy` kind is not executed any more and must not be used.
+
+## How changes arrive
+
+- **Image tags:** the application's CI pipeline runs `kustomize edit set
+  image` in `shop/` and pushes to `main` with an SSH deploy key (AD-48,
+  AD-49). Rollback = revert that commit.
+- **Everything else:** a normal commit to `main`. Argo CD auto-syncs with
+  prune and self-heal.
+
+## After the first sync, verify
+
+- every Application in `argocd` is Synced and Healthy;
+- the Gateway Service uses the Terraform public IP; certificate `shop-tls` is Ready;
+- labels assumed by the NetworkPolicies exist: `strimzi.io/broker-role` on
+  the broker, `gateway.networking.k8s.io/gateway-name: shop` on the Gateway
+  pod, `app: keda-operator` on KEDA;
+- MongoDB starts as non-root and `rs.initiate()` succeeded (PostSync Job);
+- an unsigned image in `shop` is denied by Kyverno.
 
 ## Local checks
 
